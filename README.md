@@ -30,7 +30,6 @@ streamlit-dashboard/
 │   └── holdout_report.txt
 ├── .streamlit/config.toml     # tema
 ├── requirements.txt
-├── runtime.txt                # Python 3.11 untuk Streamlit Cloud
 ├── Procfile                   # alternatif deploy platform lain
 └── render.yaml                # alternatif deploy Render
 ```
@@ -73,13 +72,28 @@ Lalu di [share.streamlit.io](https://share.streamlit.io):
 
 1. **New app** → pilih repository dashboard → branch `main`.
 2. Main file path: `app.py`.
-3. Pastikan Python 3.11 terpilih (atau biarkan `runtime.txt` membaca
-   `python-3.11`).
+3. Buka **Advanced settings** → **Python version** → pilih **3.11**.
 4. Deploy. Tidak ada secrets yang perlu diisi.
 
-Streamlit Community Cloud gratis memerlukan repository yang dapat diakses oleh
-layanan tersebut; gunakan repo publik untuk dashboard ini. Dataset bersifat
-sintetis dan tidak berisi data pribadi.
+> **Penting:** Streamlit Cloud **tidak membaca `runtime.txt`**. Versi Python
+> hanya bisa dipilih lewat Advanced settings saat deploy. Setelah app dibuat,
+> versi Python tidak bisa diubah tanpa menghapus dan deploy ulang.
+>
+> Jika log menampilkan `Using Python 3.14` dan `Building numpy==2.2.1`,
+> `pandas==2.2.3`, atau `scikit-learn==1.6.0`, Python yang dipakai terlalu baru.
+> Hapus app, lalu deploy ulang dengan Python 3.11. Di Python 3.11 ketiga paket
+> memakai wheel siap pakai, bukan kompilasi source.
+
+Streamlit Community Cloud **mendukung repository privat**. Hubungkan GitHub,
+lalu beri akses ke private repository melalui **Settings → Linked accounts →
+Source control → Connect here**. Syaratnya akun Anda memiliki admin access ke
+repo; untuk repo organisasi, owner organisasi harus menyetujui akses.
+
+App mewarisi privasi repo: repo privat menghasilkan app privat, dan hanya satu
+app privat yang boleh aktif pada satu waktu. Untuk app publik dari repo privat,
+ubah **App settings → Sharing** menjadi "This app is public and searchable".
+Dataset dashboard bersifat sintetis dan tidak berisi secrets, jadi repo publik
+juga aman.
 
 ## Deploy alternatif (Render)
 

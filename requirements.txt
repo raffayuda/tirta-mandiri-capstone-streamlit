@@ -1,5 +1,7 @@
 # Dashboard Streamlit — deploy mandiri
 # Versi di-pin agar artefak model scikit-learn 1.6.0 dapat dimuat konsisten.
+# Gunakan Python 3.11/3.12: pin ini belum punya wheel untuk Python 3.14,
+# sehingga pip akan mengompilasi numpy/pandas/scikit-learn dari source (lambat).
 streamlit==1.58.0
 plotly==7.1.0
 pandas==2.2.3
