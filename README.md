@@ -1,8 +1,12 @@
 # Dashboard Data Science — Klasifikasi Intent Pesan Pelanggan
 
 Project Streamlit mandiri untuk mempresentasikan hasil kerja Data Science
-Capstone Asah 2026: eksplorasi dataset, perbandingan model, evaluasi, analisis
-ambang keputusan, dan demo inferensi intent pesan pelanggan depot air.
+Capstone Asah 2026 untuk **empat model** ekosistem Depot Air Minum Tirta Mandiri:
+
+1. **Klasifikasi Intent Pesan (NLP):** TF-IDF + Logistic Regression
+2. **Estimasi Waktu Pengantaran (Delivery ETA):** Ridge Regression
+3. **Potabilitas Air Tabular:** Extra Trees Classifier
+4. **Inspeksi Visual Air & Filter:** **MobileNetV3-Small ONNX** (`onnxruntime`) + 20 fitur warna/tepi + Random Forest
 
 Dashboard ini **tidak memanggil backend Express, database, atau API generatif**.
 Semua data dan model dibaca dari artefak beku di folder `artifacts/`, sehingga
@@ -12,18 +16,27 @@ dapat di-deploy terpisah dari aplikasi utama.
 
 ```text
 streamlit-dashboard/
-├── app.py                     # layout dashboard (5 tab)
+├── app.py                     # layout dashboard (ringkasan 4 model + 4 modul terpisah)
 ├── lib/
-│   ├── artifacts.py           # pembacaan dataset, JSON, laporan
+│   ├── artifacts.py           # pembacaan dataset, JSON, gambar, & laporan
 │   ├── charts.py              # figure Plotly
 │   ├── constants.py           # label, warna, nama model
-│   ├── model.py               # wrapper joblib + inferensi
+│   ├── depot_models.py        # wrapper Delivery ETA, Water Tabular & MobileNetV3 ONNX
+│   ├── model.py               # wrapper joblib + inferensi NLP
 │   └── preprocessing.py       # normalisasi teks (identik dengan training)
 ├── artifacts/
 │   ├── classifier.joblib
+│   ├── delivery_eta.joblib
+│   ├── water_tabular.joblib
+│   ├── water_image.joblib
+│   ├── mobilenet_v3_small.onnx
 │   ├── dataset.csv
+│   ├── Food_Delivery_Times.csv
+│   ├── water_potability.csv
+│   ├── water-images/
 │   ├── model_metadata.json
 │   ├── metrics.json
+│   ├── depot_ml_metrics.json
 │   ├── model_comparison.json
 │   ├── threshold_analysis.json
 │   ├── classification_report.txt

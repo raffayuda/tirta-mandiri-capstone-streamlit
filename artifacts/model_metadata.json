@@ -1,7 +1,7 @@
 {
   "model_version": "0.1.0",
   "selected_model": "tfidf_word12_logreg",
-  "trained_at": "2026-10-19T04:11:57.803150+00:00",
+  "trained_at": "2026-12-04T09:26:33.130470+00:00",
   "dataset": {
     "path": "data\\raw\\dataset.csv",
     "total_rows": 655,

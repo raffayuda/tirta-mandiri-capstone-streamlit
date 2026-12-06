@@ -16,6 +16,7 @@ from .constants import (
     MUTED,
     SLATE,
     TEAL,
+    WATER_TABULAR_LABELS,
 )
 
 FONT_FAMILY = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
@@ -350,3 +351,157 @@ def alternatives_chart(
         showlegend=False,
     )
     return style_figure(figure, height=height, xgrid=True, ygrid=False)
+
+
+def delivery_scatter_chart(frame: pd.DataFrame, *, height: int = 350) -> go.Figure:
+    data = frame.dropna(subset=["Distance_km", "Delivery_Time_min"]).copy()
+    data["Weather"] = data["Weather"].fillna("Lainnya")
+    figure = px.scatter(
+        data,
+        x="Distance_km",
+        y="Delivery_Time_min",
+        color="Weather",
+        opacity=0.68,
+        labels={
+            "Distance_km": "Jarak Pengantaran (km)",
+            "Delivery_Time_min": "Waktu Antar (menit)",
+            "Weather": "Cuaca",
+        },
+        color_discrete_sequence=[TEAL, "#0EA5E9", AMBER, "#8B5CF6", "#DC2626", MUTED],
+    )
+    return style_figure(figure, height=height, showlegend=True, xgrid=True, ygrid=True)
+
+
+def delivery_traffic_boxplot(frame: pd.DataFrame, *, height: int = 350) -> go.Figure:
+    data = frame.dropna(subset=["Traffic_Level", "Delivery_Time_min"]).copy()
+    order = [t for t in ("Low", "Medium", "High") if t in set(data["Traffic_Level"])]
+    figure = px.box(
+        data,
+        x="Traffic_Level",
+        y="Delivery_Time_min",
+        color="Traffic_Level",
+        category_orders={"Traffic_Level": order},
+        color_discrete_map={"Low": TEAL, "Medium": AMBER, "High": "#DC2626"},
+        labels={"Traffic_Level": "Tingkat Kemacetan", "Delivery_Time_min": "Menit"},
+    )
+    figure.update_layout(showlegend=False)
+    return style_figure(figure, height=height, ygrid=True)
+
+
+def depot_candidate_bar(
+    comparison: dict[str, dict[str, float]],
+    model_names: dict[str, str],
+    *,
+    selected_key: str,
+    metric_key: str,
+    metric_label: str,
+    is_pct: bool = True,
+    height: int = 320,
+) -> go.Figure:
+    rows = []
+    for key, values in comparison.items():
+        val = float(values.get(metric_key, 0.0))
+        rows.append(
+            {
+                "Model": model_names.get(key, key),
+                "Nilai": val,
+                "Label": f"{val:.1%}" if is_pct else f"{val:.2f}",
+                "Status": "Terpilih" if key == selected_key else "Kandidat",
+            }
+        )
+    df = pd.DataFrame(rows).sort_values("Nilai", ascending=not is_pct if metric_key == "mae" else True)
+    figure = px.bar(
+        df,
+        x="Nilai",
+        y="Model",
+        orientation="h",
+        text="Label",
+        color="Status",
+        color_discrete_map={"Terpilih": TEAL, "Kandidat": "#CBD5E1"},
+    )
+    maximum = max(float(df["Nilai"].max()), 1.0 if not is_pct else 0.1)
+    figure.update_traces(textposition="outside", cliponaxis=False)
+    figure.update_layout(
+        xaxis_title=metric_label,
+        yaxis_title=None,
+        xaxis_range=[0, 1.12 if is_pct else maximum * 1.2],
+        xaxis_tickformat=".0%" if is_pct else None,
+    )
+    return style_figure(figure, height=height, showlegend=True, xgrid=True, ygrid=False)
+
+
+def water_tabular_distribution(frame: pd.DataFrame, column: str, *, height: int = 340) -> go.Figure:
+    data = frame.dropna(subset=[column, "Potability"]).copy()
+    data["Status"] = data["Potability"].map({0: "Tidak Layak (0)", 1: "Layak Minum (1)"})
+    label = WATER_TABULAR_LABELS.get(column, column)
+    figure = px.histogram(
+        data,
+        x=column,
+        color="Status",
+        barmode="overlay",
+        nbins=30,
+        opacity=0.62,
+        histnorm="probability density",
+        color_discrete_map={"Layak Minum (1)": TEAL, "Tidak Layak (0)": "#DC2626"},
+        labels={column: label},
+    )
+    figure.update_layout(yaxis_title="Kepadatan (density)")
+    return style_figure(figure, height=height, showlegend=True, ygrid=True)
+
+
+def water_image_probs_chart(clean_prob: float, dirty_prob: float, *, height: int = 210) -> go.Figure:
+    data = pd.DataFrame(
+        {
+            "Kelas": ["Kotor / Keruh (DIRTY)", "Jernih / Bersih (CLEAN)"],
+            "Probabilitas": [dirty_prob, clean_prob],
+            "Warna": ["#DC2626" if dirty_prob >= 0.5 else "#CBD5E1", TEAL if clean_prob > 0.5 else "#CBD5E1"],
+        }
+    )
+    figure = go.Figure(
+        go.Bar(
+            x=data["Probabilitas"],
+            y=data["Kelas"],
+            orientation="h",
+            marker_color=data["Warna"],
+            text=[f"{v:.1%}" for v in data["Probabilitas"]],
+            textposition="outside",
+            cliponaxis=False,
+        )
+    )
+    figure.update_layout(
+        xaxis_title="Probabilitas Visual",
+        yaxis_title=None,
+        xaxis_range=[0, 1.16],
+        xaxis_tickformat=".0%",
+        showlegend=False,
+    )
+    return style_figure(figure, height=height, xgrid=True, ygrid=False)
+
+
+def water_image_stats_chart(stats: dict[str, float], *, height: int = 260) -> go.Figure:
+    mapping = {
+        "brightness": "Kecerahan",
+        "saturation": "Saturasi Warna",
+        "yellowness": "Indeks Kuning",
+        "blueRatio": "Rasio Biru",
+        "sharpness": "Ketajaman Tepi",
+    }
+    rows = [
+        {"Metrik": label, "Skor": float(stats.get(key, 0.0))}
+        for key, label in mapping.items()
+    ]
+    df = pd.DataFrame(rows)
+    figure = px.bar(
+        df,
+        x="Metrik",
+        y="Skor",
+        text=df["Skor"].map(lambda v: f"{v:.3f}"),
+        color_discrete_sequence=["#0EA5E9"],
+    )
+    figure.update_traces(textposition="outside", cliponaxis=False)
+    figure.update_layout(
+        xaxis_title=None,
+        yaxis_title="Nilai Statistik",
+        showlegend=False,
+    )
+    return style_figure(figure, height=height, ygrid=True)
