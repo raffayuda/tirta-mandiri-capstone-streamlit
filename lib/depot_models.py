@@ -262,8 +262,14 @@ class DepotModelsBundle:
         probs = self.water_image_artifact["pipeline"].predict_proba(vec.reshape(1, -1))[0]
         clean_prob = float(probs[0])
         dirty_prob = float(probs[1])
+        if dirty_prob >= 0.65:
+            visual_label = "DIRTY"
+        elif clean_prob >= 0.65:
+            visual_label = "CLEAN"
+        else:
+            visual_label = "UNCERTAIN"
         return {
-            "visual_label": "DIRTY" if dirty_prob >= 0.5 else "CLEAN",
+            "visual_label": visual_label,
             "clean_probability": round(clean_prob, 4),
             "dirty_probability": round(dirty_prob, 4),
             "stats": stats,

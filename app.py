@@ -1099,18 +1099,26 @@ def render_water_vision_domain(
                 pred = bundle.predict_water_image(image_to_predict)
                 latency_ms = (time.perf_counter() - t0) * 1000
 
-                is_dirty = pred["visual_label"] == "DIRTY"
-                bg, fg = ("#FEE2E2", "#B91C1C") if is_dirty else ("#CCFBF1", "#0F766E")
-                verdict = "TERDETEKSI KOTOR / KERUH (DIRTY)" if is_dirty else "TAMPAK JERNIH / BERSIH (CLEAN)"
+                label = pred["visual_label"]
+                is_dirty = label == "DIRTY"
+                if label == "DIRTY":
+                    bg, fg = "#FEE2E2", "#B91C1C"
+                    verdict = "TERDETEKSI KOTOR / KERUH (DIRTY)"
+                    score_shown = pred["dirty_probability"]
+                elif label == "CLEAN":
+                    bg, fg = "#CCFBF1", "#0F766E"
+                    verdict = "TAMPAK JERNIH / BERSIH (CLEAN)"
+                    score_shown = pred["clean_probability"]
+                else:
+                    bg, fg = "#FEF3C7", "#B45309"
+                    verdict = "KURANG YAKIN / RAGU-RAGU (AMBIL FOTO ULANG)"
+                    score_shown = max(pred["clean_probability"], pred["dirty_probability"])
                 st.markdown(
                     f'<span class="pill" style="background:{bg};color:{fg}">{verdict}</span>',
                     unsafe_allow_html=True,
                 )
                 m1, m2 = st.columns(2)
-                m1.metric(
-                    "Skor Keyakinan",
-                    f"{(pred['dirty_probability'] if is_dirty else pred['clean_probability']):.1%}",
-                )
+                m1.metric("Skor Keyakinan", f"{score_shown:.1%}")
                 m2.metric("Waktu Inferensi CPU", f"{latency_ms:.1f} ms")
                 st.caption(f"Backbone aktif: `{pred['backbone']}`")
 
