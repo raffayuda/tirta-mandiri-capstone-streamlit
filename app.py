@@ -7,12 +7,15 @@ mandiri tanpa backend Express atau database.
 
 from __future__ import annotations
 
+import base64
+import io
 import time
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import streamlit as st
-from PIL import Image
+from PIL import Image, ImageOps
 
 from lib.artifacts import (
     ArtifactError,
@@ -229,6 +232,29 @@ def delta_pp(value: float | None, baseline: float | None) -> str | None:
     if value is None or baseline is None:
         return None
     return f"{(value - baseline) * 100:+.1f} pp"
+
+
+@st.cache_data(show_spinner=False)
+def _path_to_data_uri(path_str: str, max_side: int = 720) -> str:
+    with Image.open(path_str) as img:
+        return _pil_to_data_uri(img, max_side=max_side)
+
+
+def _pil_to_data_uri(image: Image.Image, max_side: int = 720) -> str:
+    """Konversi gambar menjadi inline data URI agar tidak bergantung pada route /media/."""
+    rgb = ImageOps.exif_transpose(image).convert("RGB")
+    if max(rgb.size) > max_side:
+        rgb.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    rgb.save(buf, format="JPEG", quality=88, optimize=True)
+    encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+    return f"data:image/jpeg;base64,{encoded}"
+
+
+def image_to_data_uri(source: Image.Image | str | Path, max_side: int = 720) -> str:
+    if isinstance(source, (str, Path)):
+        return _path_to_data_uri(str(source), max_side=max_side)
+    return _pil_to_data_uri(source, max_side=max_side)
 
 
 def render_step_cards(steps: list[tuple[str, str, str]]) -> None:
@@ -990,12 +1016,20 @@ def render_water_vision_domain(
             st.markdown("**Kelas Bersih (`CLEAN`)**")
             cols = st.columns(max(len(clean_imgs), 1))
             for col, item in zip(cols, clean_imgs):
-                col.image(item["path"], caption=f"{item['split']}/{item['name']}", width="stretch")
+                col.image(
+                    image_to_data_uri(item["path"], max_side=480),
+                    caption=f"{item['split']}/{item['name']}",
+                    width="stretch",
+                )
         with col_d:
             st.markdown("**Kelas Kotor / Keruh (`DIRTY`)**")
             cols = st.columns(max(len(dirty_imgs), 1))
             for col, item in zip(cols, dirty_imgs):
-                col.image(item["path"], caption=f"{item['split']}/{item['name']}", width="stretch")
+                col.image(
+                    image_to_data_uri(item["path"], max_side=480),
+                    caption=f"{item['split']}/{item['name']}",
+                    width="stretch",
+                )
 
         st.info(
             "Strategi dataset terbatas: **hanya split train** diaugmentasi 6 variasi deterministik "
@@ -1093,7 +1127,11 @@ def render_water_vision_domain(
         else:
             col_img, col_res = st.columns([0.9, 1.1], gap="large")
             with col_img:
-                st.image(image_to_predict, caption=image_caption, width="stretch")
+                st.image(
+                    image_to_data_uri(image_to_predict, max_side=720),
+                    caption=image_caption,
+                    width="stretch",
+                )
             with col_res:
                 t0 = time.perf_counter()
                 pred = bundle.predict_water_image(image_to_predict)
