@@ -350,7 +350,7 @@ def render_ecosystem_overview(
                 f"MobileNetV3-Small ONNX + Color (596 dim) + "
                 f"{DEPOT_MODEL_NAMES.get(wi_info.get('selected_model', ''), wi_info.get('selected_model', '—'))}"
             ),
-            "Dataset": f"{wi_info.get('train_rows', 47)} train (282 aug) / {wi_info.get('test_rows', 14)} test",
+            "Dataset": f"{wi_info.get('train_rows', 47)} train ({wi_info.get('augmented_train_rows', 282)} aug) / {wi_info.get('test_rows', 14)} test",
             "Metrik Test Utama": f"Acc {pct(wi_info.get('test_metrics', {}).get('accuracy'))} | ROC-AUC {pct(wi_info.get('test_metrics', {}).get('roc_auc'))}",
             "Artefak": "mobilenet_v3_small.onnx + water_image.joblib",
         },
@@ -1034,7 +1034,9 @@ def render_water_vision_domain(
         st.info(
             "Strategi dataset terbatas: **hanya split train** diaugmentasi 6 variasi deterministik "
             "(Original, Mirror Horizontal, Flip Vertikal, Center Zoom 85%, Brightness 0.92× & 1.08×) "
-            "sehingga 47 gambar train menghasilkan **282 vektor latih**, sedangkan 14 gambar test tetap murni."
+            f"sehingga {wi_info.get('train_rows', 47)} gambar train menghasilkan "
+            f"**{wi_info.get('augmented_train_rows', 282)} vektor latih**, sedangkan "
+            f"{wi_info.get('test_rows', 14)} gambar test tetap murni."
         )
 
     with tab_eval:
@@ -1056,7 +1058,7 @@ def render_water_vision_domain(
 
         comp = wi_info.get("comparison", {})
         if comp:
-            st.subheader("Perbandingan Classifier Head (pada 14 gambar test murni)")
+            st.subheader(f"Perbandingan Classifier Head (pada {wi_info.get('test_rows', 14)} gambar test murni)")
             rows = [
                 {
                     "Model": DEPOT_MODEL_NAMES.get(k, k),
