@@ -123,52 +123,40 @@ Health check: `/_stcore/health`.
 ## Sumber artefak
 
 Artefak disalin dari repository model
-`capstone-asah-2026-model` (`services/message-classifier`):
+[`raffayuda/capstone-asah-2026-model`](https://github.com/raffayuda/capstone-asah-2026-model) (`services/message-classifier`) dan dataset publik Kaggle:
 
-| Artefak | Sumber |
-|---|---|
-| `classifier.joblib` | `models/classifier.joblib` |
-| `model_metadata.json` | `models/model_metadata.json` |
-| `dataset.csv` | `data/raw/dataset.csv` |
-| `metrics.json` | `reports/metrics.json` |
-| `model_comparison.json` | `reports/model_comparison.json` |
-| `threshold_analysis.json` | `reports/threshold_analysis.json` |
-| `classification_report.txt` | `reports/classification_report.txt` |
-| `holdout_report.txt` | `reports/holdout_report.txt` |
-
-Model yang dipakai: **TF-IDF word n-gram 1–2 + Logistic Regression**, versi
-`0.1.0`, dilatih `2026-10-19`.
+| Model / Domain | Artefak di `artifacts/` | Sumber Asli |
+|---|---|---|
+| **1. Intent NLP** | `classifier.joblib`, `model_metadata.json`, `dataset.csv`, `metrics.json`, `model_comparison.json`, `threshold_analysis.json`, `classification_report.txt`, `holdout_report.txt` | Pipeline `TF-IDF word (1–2) + LogisticRegression` (`v0.1.0`) dari repo model (`665` baris mentah -> `655` unik) |
+| **2. Delivery ETA** | `delivery_eta.joblib`, `Food_Delivery_Times.csv` | Regresi `Ridge` (`MAE 6.068 mnt`, $R^2$ `0.8211`) dari Kaggle [`denkuznetz/food-delivery-time-prediction`](https://www.kaggle.com/datasets/denkuznetz/food-delivery-time-prediction) (Apache 2.0, `1.000` baris) |
+| **3. Water Tabular** | `water_tabular.joblib`, `water_potability.csv` | Klasifikasi `ExtraTrees` (`ROC AUC 0.6733`) dari Kaggle [`adityakadiwal/water-potability`](https://www.kaggle.com/datasets/adityakadiwal/water-potability) (`3.276` baris) |
+| **4. Water Vision** | `water_image.joblib`, `mobilenet_v3_small.onnx`, `water-images/` (`47` train + `14` test) | Embedding `MobileNetV3-Small` ONNX (`576-d`) + statistik warna (`20-d`) + `RandomForest` (`Acc 92.9%`) dari Kaggle [`elvinagammed/clean-dirty-water-dataset`](https://www.kaggle.com/datasets/elvinagammed/clean-dirty-water-dataset) |
+| **Metrik Depot ML** | `depot_ml_metrics.json` | Laporan perbandingan & metrik 3 model Depot ML (`reports/depot_ml_metrics.json`) |
 
 ### Menyegarkan artefak setelah model dilatih ulang
 
 ```bash
 # dari root capstone-dicoding
-cp services/message-classifier/models/classifier.joblib streamlit-dashboard/artifacts/
-cp services/message-classifier/models/model_metadata.json streamlit-dashboard/artifacts/
+cp services/message-classifier/models/{classifier,delivery_eta,water_tabular,water_image}.joblib streamlit-dashboard/artifacts/
+cp services/message-classifier/models/{model_metadata.json,mobilenet_v3_small.onnx} streamlit-dashboard/artifacts/
 cp services/message-classifier/data/raw/dataset.csv streamlit-dashboard/artifacts/
-cp services/message-classifier/reports/metrics.json streamlit-dashboard/artifacts/
-cp services/message-classifier/reports/model_comparison.json streamlit-dashboard/artifacts/
-cp services/message-classifier/reports/threshold_analysis.json streamlit-dashboard/artifacts/
-cp services/message-classifier/reports/classification_report.txt streamlit-dashboard/artifacts/
-cp services/message-classifier/reports/holdout_report.txt streamlit-dashboard/artifacts/
+cp services/message-classifier/data/raw/delivery/Food_Delivery_Times.csv streamlit-dashboard/artifacts/
+cp services/message-classifier/data/raw/water-tabular/water_potability.csv streamlit-dashboard/artifacts/
+cp -r services/message-classifier/data/raw/water-images streamlit-dashboard/artifacts/
+cp services/message-classifier/reports/{metrics.json,depot_ml_metrics.json,model_comparison.json,threshold_analysis.json,classification_report.txt,holdout_report.txt} streamlit-dashboard/artifacts/
 ```
 
 ## Catatan data
 
-- `artifacts/dataset.csv` saat ini berisi **665 baris**.
-- Metadata model `v0.1.0` mencatat snapshot training **655 baris**; 10 baris
-  ditambahkan setelah training.
-- Metrik test/holdout mengacu pada snapshot 655 baris. Dashboard menampilkan
-  perbedaan ini secara eksplisit di tab **Dataset**.
-- Dataset bersifat sintetis. Generalisasi ke percakapan pelanggan nyata tetap
-  perlu diuji dengan data asli yang dianonimkan.
-- Confidence model dipakai sebagai aturan routing, bukan probabilitas
-  kebenaran yang terkalibrasi.
+- `artifacts/dataset.csv` saat ini berisi **665 baris** mentah (`655` unik dipakai training setelah pembersihan). Dashboard menampilkan perbandingan ini di tab **1 · Intent NLP**.
+- Data foto air memakai strategi augmentasi deterministik **6x** hanya pada `47` foto train (`282` vektor latih), sedangkan `14` foto `test` dibiarkan murni tanpa augmentasi untuk mencegah kebocoran data.
+- Confidence model dipakai sebagai aturan routing (`0.60` pada NLP, `0.65` untuk batas `CLEAN`/`DIRTY`/`UNCERTAIN` pada Water Vision), bukan probabilitas yang terkalibrasi penuh.
 
 ## Verifikasi
 
 ```bash
 python -c "from lib.model import IntentModel; from lib.artifacts import artifact_path; m=IntentModel.load(artifact_path('classifier.joblib'), artifact_path('model_metadata.json')); print(m.predict('berapa harga galon'))"
+python -c "from lib.depot_models import predict_eta; print(predict_eta(distance_km=3.5, weather='Clear', traffic_level='Medium', time_of_day='Morning', vehicle_type='Scooter'))"
 ```
 
-Atau jalankan dashboard dan buka tab **Coba Model**.
+Atau buka dashboard live di Streamlit Cloud dan uji langsung lewat tab **1 · Intent NLP**, **2 · Delivery ETA**, **3 · Kualitas Air Tabular**, dan **4 · Inspeksi Visual (MobileNetV3)**.
