@@ -181,47 +181,105 @@ st.markdown(
 )
 
 
+def _artifact_signature(*names: str) -> tuple[tuple[int, int], ...]:
+    """Kunci versi berkas (mtime_ns, size) untuk membatalkan cache saat artefak di-push ulang."""
+    sigs: list[tuple[int, int]] = []
+    for name in names:
+        path = artifact_path(name)
+        if path.exists():
+            st_res = path.stat()
+            sigs.append((st_res.st_mtime_ns, st_res.st_size))
+        else:
+            sigs.append((0, 0))
+    return tuple(sigs)
+
+
 @st.cache_data(show_spinner=False)
-def get_dataset() -> pd.DataFrame:
+def _cached_dataset(version: tuple[tuple[int, int], ...]) -> pd.DataFrame:
     return load_dataset()
 
 
+def get_dataset() -> pd.DataFrame:
+    return _cached_dataset(_artifact_signature("dataset.csv"))
+
+
 @st.cache_data(show_spinner=False)
-def get_delivery_dataset() -> pd.DataFrame:
+def _cached_delivery_dataset(version: tuple[tuple[int, int], ...]) -> pd.DataFrame:
     return load_delivery_dataset()
 
 
+def get_delivery_dataset() -> pd.DataFrame:
+    return _cached_delivery_dataset(_artifact_signature("Food_Delivery_Times.csv"))
+
+
 @st.cache_data(show_spinner=False)
-def get_water_tabular_dataset() -> pd.DataFrame:
+def _cached_water_tabular_dataset(version: tuple[tuple[int, int], ...]) -> pd.DataFrame:
     return load_water_tabular_dataset()
 
 
+def get_water_tabular_dataset() -> pd.DataFrame:
+    return _cached_water_tabular_dataset(_artifact_signature("water_potability.csv"))
+
+
 @st.cache_data(show_spinner=False)
-def get_water_image_catalog() -> list[dict[str, str]]:
+def _cached_water_image_catalog(catalog_signature: tuple[int, int]) -> list[dict[str, str]]:
     return list_water_images()
 
 
+def get_water_image_catalog() -> list[dict[str, str]]:
+    base = artifact_path("water-images")
+    if not base.exists():
+        sig = (0, 0)
+    else:
+        files = [p for p in base.rglob("*") if p.is_file()]
+        sig = (len(files), sum(p.stat().st_size for p in files))
+    return _cached_water_image_catalog(sig)
+
+
 @st.cache_data(show_spinner=False)
-def get_json(name: str) -> dict:
+def _cached_json(name: str, version: tuple[tuple[int, int], ...]) -> dict:
     return load_json(name)
 
 
+def get_json(name: str) -> dict:
+    return _cached_json(name, _artifact_signature(name))
+
+
 @st.cache_data(show_spinner=False)
-def get_text(name: str) -> str:
+def _cached_text(name: str, version: tuple[tuple[int, int], ...]) -> str:
     return load_text(name)
 
 
+def get_text(name: str) -> str:
+    return _cached_text(name, _artifact_signature(name))
+
+
 @st.cache_resource(show_spinner=False)
-def get_model() -> IntentModel:
+def _cached_model(version: tuple[tuple[int, int], ...]) -> IntentModel:
     return IntentModel.load(
         artifact_path("classifier.joblib"),
         artifact_path("model_metadata.json"),
     )
 
 
+def get_model() -> IntentModel:
+    return _cached_model(_artifact_signature("classifier.joblib", "model_metadata.json"))
+
+
 @st.cache_resource(show_spinner=False)
-def get_depot_models() -> DepotModelsBundle:
+def _cached_depot_models(version: tuple[tuple[int, int], ...]) -> DepotModelsBundle:
     return DepotModelsBundle.load()
+
+
+def get_depot_models() -> DepotModelsBundle:
+    return _cached_depot_models(
+        _artifact_signature(
+            "delivery_eta.joblib",
+            "water_tabular.joblib",
+            "water_image.joblib",
+            "mobilenet_v3_small.onnx",
+        )
+    )
 
 
 def pct(value: float | None) -> str:
