@@ -295,9 +295,9 @@ def render_ecosystem_overview(
     )
     k4.metric(
         "4 · Water Vision",
-        pct(wi_cross.get("mean_macro_f1")) if wi_cross else (pct(wi_info.get("test_metrics", {}).get("accuracy")) if wi_info else "—"),
-        delta=f"AUC {pct(wi_cross.get('mean_roc_auc'))} (Cross)" if wi_cross else None,
-        help="Rata-rata Macro-F1 lintas dataset (Kaggle ↔ Roboflow) dengan MobileNetV3 ONNX + Logistic Regression.",
+        pct(wi_cross.get("mean_accuracy")) if wi_cross else (pct(wi_info.get("test_metrics", {}).get("accuracy")) if wi_info else "—"),
+        delta=f"F1 {pct(wi_cross.get('mean_macro_f1'))} | AUC {pct(wi_cross.get('mean_roc_auc'))}" if wi_cross else None,
+        help="Akurasi rata-rata uji beda kamera (Kaggle ↔ Roboflow) dengan MobileNetV3 ONNX + Logistic Regression.",
     )
 
     wi_algo = DEPOT_MODEL_NAMES.get(wi_info.get("selected_model", ""), wi_info.get("selected_model", "—"))
@@ -328,7 +328,7 @@ def render_ecosystem_overview(
             "Algoritma Terpilih": f"MobileNetV3 ONNX + {wi_algo}",
             "Dataset": f"{wi_info.get('train_rows', 187)} latih / {wi_info.get('test_rows', 73)} uji",
             "Skor Utama": (
-                f"Cross F1 {pct(wi_cross.get('mean_macro_f1'))} | AUC {pct(wi_cross.get('mean_roc_auc'))}"
+                f"Acc {pct(wi_cross.get('mean_accuracy'))} | F1 {pct(wi_cross.get('mean_macro_f1'))} | AUC {pct(wi_cross.get('mean_roc_auc'))}"
                 if wi_cross
                 else f"Acc {pct(wi_info.get('test_metrics', {}).get('accuracy'))}"
             ),
@@ -515,6 +515,7 @@ def render_delivery_eta_domain(
                     {
                         "Model": DEPOT_MODEL_NAMES.get(k, k),
                         "MAE (menit)": v.get("mae"),
+                        "RMSE (menit)": v.get("rmse"),
                         "R²": v.get("r2"),
                         "Status": "Terpilih" if k == selected_key else "Kandidat",
                     }
@@ -591,6 +592,7 @@ def render_water_tabular_domain(
                         "Model": DEPOT_MODEL_NAMES.get(k, k),
                         "ROC-AUC": f"{float(v.get('roc_auc', 0)):.2%}",
                         "Accuracy": f"{float(v.get('accuracy', 0)):.2%}",
+                        "Macro F1": f"{float(v.get('macro_f1', 0)):.2%}",
                         "Status": "Terpilih" if k == selected_key else "Kandidat",
                     }
                     for k, v in comp.items()
@@ -663,24 +665,34 @@ def render_water_vision_domain(
     tab_eval, tab_demo = st.tabs(["Evaluasi & Sampel Foto", "Uji Foto / Kamera Langsung"])
 
     with tab_eval:
+        short_model = "Logistic Reg." if selected_key == "logistic_regression" else DEPOT_MODEL_NAMES.get(selected_key, selected_key)
+        total_imgs = wi_info.get("train_rows", 187) + wi_info.get("test_rows", 73)
+        rf_to_kg_top = (cross_m.get("rf_to_kaggle") or {}).get("accuracy")
         c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Model Terpilih", DEPOT_MODEL_NAMES.get(selected_key, selected_key))
+        c1.metric(
+            "Model Terpilih",
+            short_model,
+            delta=f"{total_imgs} foto ({wi_info.get('train_rows', 187)}/{wi_info.get('test_rows', 73)})",
+        )
         c2.metric(
-            "Skor Lintas Dataset (F1)",
-            pct(cross_m.get("mean_macro_f1")) if cross_m else pct(wi_info.get("test_metrics", {}).get("macro_f1")),
-            help="Rata-rata Macro-F1 saat model dilatih di 1 sumber dataset dan diuji ke sumber kamera berbeda.",
+            "Accuracy (Beda Kamera)",
+            pct(cross_m.get("mean_accuracy")) if cross_m else pct(wi_info.get("test_metrics", {}).get("accuracy")),
+            delta=f"Toples → Alami: {pct(rf_to_kg_top)}" if rf_to_kg_top is not None else None,
+            help="Rata-rata akurasi uji silang antar sumber foto berbeda (Kaggle ↔ Roboflow).",
         )
         c3.metric(
-            "ROC-AUC Lintas Dataset",
-            pct(cross_m.get("mean_roc_auc")) if cross_m else pct(wi_info.get("test_metrics", {}).get("roc_auc")),
+            "Macro F1 (Beda Kamera)",
+            pct(cross_m.get("mean_macro_f1")) if cross_m else pct(wi_info.get("test_metrics", {}).get("macro_f1")),
+            delta="Kriteria seleksi utama",
+            help="Metrik utama untuk memilih model paling seimbang pada kamera/sumber berbeda.",
         )
         c4.metric(
-            "Total Dataset",
-            f"{wi_info.get('train_rows', 187) + wi_info.get('test_rows', 73)} Foto",
-            delta=f"{wi_info.get('train_rows', 187)} latih · {wi_info.get('test_rows', 73)} uji",
+            "ROC-AUC (Beda Kamera)",
+            pct(cross_m.get("mean_roc_auc")) if cross_m else pct(wi_info.get("test_metrics", {}).get("roc_auc")),
+            delta=f"Acc Internal: {pct(wi_info.get('test_metrics', {}).get('accuracy'))}",
         )
 
-        st.subheader("Perbandingan Model (Seleksi Anti-Overfit Lintas Dataset)")
+        st.subheader("Perbandingan Model — Uji Beda Kamera vs Uji Sejenis")
         comp = wi_info.get("comparison", {})
         cross_cmp = cross_m.get("comparison", {})
         if comp:
@@ -688,24 +700,26 @@ def render_water_vision_domain(
             for k, v in comp.items():
                 xc = cross_cmp.get(k, {})
                 rf_kg = xc.get("rf_to_kaggle", {})
+                status_label = "Terpilih" if k == selected_key else ("Overfit" if k == "svm_rbf" and xc else "Kandidat")
                 row = {
                     "Kandidat Model": DEPOT_MODEL_NAMES.get(k, k),
-                    "Skor Lintas Dataset (F1)": f"{xc.get('mean_macro_f1', 0):.1%}" if xc else "—",
-                    "ROC-AUC Lintas Dataset": f"{xc.get('mean_roc_auc', 0):.1%}" if xc else "—",
-                    "Roboflow → Kaggle": f"{rf_kg.get('accuracy', 0):.1%}" if rf_kg else "—",
-                    "Test Internal (Near-Dup)": f"{float(v.get('accuracy', 0)):.1%}",
-                    "Status": "Terpilih" if k == selected_key else "Kandidat",
+                    "Accuracy (Beda Kamera)": f"{xc.get('mean_accuracy', 0):.1%}" if xc else "—",
+                    "Macro F1 (Beda Kamera)": f"{xc.get('mean_macro_f1', 0):.1%}" if xc else "—",
+                    "ROC-AUC (Beda Kamera)": f"{xc.get('mean_roc_auc', 0):.1%}" if xc else "—",
+                    "Toples → Alami": f"{rf_kg.get('accuracy', 0):.1%}" if rf_kg else "—",
+                    "Uji Sejenis (Internal)": f"{float(v.get('accuracy', 0)):.1%}",
+                    "Status": status_label,
                 }
                 rows.append(row)
             st.dataframe(
-                pd.DataFrame(rows).sort_values("Skor Lintas Dataset (F1)", ascending=False),
+                pd.DataFrame(rows).sort_values("Macro F1 (Beda Kamera)", ascending=False),
                 hide_index=True,
                 width="stretch",
             )
 
         st.caption(
-            "Model dipilih berdasarkan **uji lintas sumber (`Kaggle ↔ Roboflow`)** agar akurat pada foto dunia nyata. "
-            "Kolom *Test Internal* terlihat sangat tinggi (98–100%) karena foto test berasal dari sesi pengambilan yang mirip dengan train."
+            "Metrik utama (`Accuracy`, `Macro F1`, `ROC-AUC`) diukur lewat **uji silang antar sumber kamera berbeda (`Kaggle ↔ Roboflow`)** "
+            "agar mencerminkan foto baru di lapangan. Kolom *Uji Sejenis (Internal)* tinggi (`98,6%–100,0%`) karena foto ujinya satu sesi dengan data latih."
         )
 
         st.subheader("Contoh Sampel Data (Bersih vs Kotor)")
