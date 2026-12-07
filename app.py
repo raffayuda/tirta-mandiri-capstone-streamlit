@@ -304,11 +304,19 @@ def render_ecosystem_overview(
         delta=f"Acc {pct(wt_info.get('test_metrics', {}).get('accuracy'))}" if wt_info else None,
         help="Extra Trees pada 3.276 sampel uji kimia air (ROC-AUC).",
     )
+    wi_cross = (wi_info or {}).get("cross_dataset_metrics")
     k4.metric(
         "4 · Water Vision ONNX",
-        pct(wi_info.get("test_metrics", {}).get("accuracy")) if wi_info else "—",
-        delta=f"ROC-AUC {pct(wi_info.get('test_metrics', {}).get('roc_auc'))}" if wi_info else None,
-        help="MobileNetV3-Small ONNX (576 dim) + 20 fitur warna/tepi.",
+        pct(wi_cross.get("mean_macro_f1")) if wi_cross else (pct(wi_info.get("test_metrics", {}).get("accuracy")) if wi_info else "—"),
+        delta=(
+            f"Cross AUC {pct(wi_cross.get('mean_roc_auc'))} | Int. {pct(wi_info.get('test_metrics', {}).get('accuracy'))}"
+            if wi_cross
+            else (f"ROC-AUC {pct(wi_info.get('test_metrics', {}).get('roc_auc'))}" if wi_info else None)
+        ),
+        help=(
+            "MobileNetV3-Small ONNX (576 dim) + 20 fitur warna/tepi. "
+            "Skor utama memakai rata-rata Macro-F1 lintas dataset (Kaggle <-> Roboflow) karena split test internal memiliki near-duplicate."
+        ),
     )
 
     st.subheader("Inventaris 4 Model Produksi & Artefak")
@@ -350,8 +358,13 @@ def render_ecosystem_overview(
                 f"MobileNetV3-Small ONNX + Color (596 dim) + "
                 f"{DEPOT_MODEL_NAMES.get(wi_info.get('selected_model', ''), wi_info.get('selected_model', '—'))}"
             ),
-            "Dataset": f"{wi_info.get('train_rows', 47)} train ({wi_info.get('augmented_train_rows', 282)} aug) / {wi_info.get('test_rows', 14)} test",
-            "Metrik Test Utama": f"Acc {pct(wi_info.get('test_metrics', {}).get('accuracy'))} | ROC-AUC {pct(wi_info.get('test_metrics', {}).get('roc_auc'))}",
+            "Dataset": f"{wi_info.get('train_rows', 187)} train ({wi_info.get('augmented_train_rows', 1122)} aug) / {wi_info.get('test_rows', 73)} test (Kaggle + Roboflow)",
+            "Metrik Test Utama": (
+                f"Cross F1 {pct(wi_cross.get('mean_macro_f1'))} | Cross AUC {pct(wi_cross.get('mean_roc_auc'))} "
+                f"(Int. {pct(wi_info.get('test_metrics', {}).get('accuracy'))})"
+                if wi_cross
+                else f"Acc {pct(wi_info.get('test_metrics', {}).get('accuracy'))} | ROC-AUC {pct(wi_info.get('test_metrics', {}).get('roc_auc'))}"
+            ),
             "Artefak": "mobilenet_v3_small.onnx + water_image.joblib",
         },
     ]
@@ -1002,9 +1015,9 @@ def render_water_vision_domain(
 
     with tab_eda:
         c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Foto train asli", str(wi_info.get("train_rows", 47)))
-        c2.metric("Sampel train (aug 6×)", str(wi_info.get("augmented_train_rows", 282)))
-        c3.metric("Foto test murni", str(wi_info.get("test_rows", 14)))
+        c1.metric("Foto train asli", str(wi_info.get("train_rows", 187)))
+        c2.metric("Sampel train (aug 6×)", str(wi_info.get("augmented_train_rows", 1122)))
+        c3.metric("Foto test internal", str(wi_info.get("test_rows", 73)))
         c4.metric("Dimensi fitur", str(wi_info.get("feature_dim", 596)))
 
         st.subheader("Contoh Dataset Foto Air Bersih vs Kotor")
@@ -1034,18 +1047,73 @@ def render_water_vision_domain(
         st.info(
             "Strategi dataset terbatas: **hanya split train** diaugmentasi 6 variasi deterministik "
             "(Original, Mirror Horizontal, Flip Vertikal, Center Zoom 85%, Brightness 0.92× & 1.08×) "
-            f"sehingga {wi_info.get('train_rows', 47)} gambar train menghasilkan "
-            f"**{wi_info.get('augmented_train_rows', 282)} vektor latih**, sedangkan "
-            f"{wi_info.get('test_rows', 14)} gambar test tetap murni."
+            f"sehingga {wi_info.get('train_rows', 187)} gambar train menghasilkan "
+            f"**{wi_info.get('augmented_train_rows', 1122)} vektor latih**, sedangkan "
+            f"{wi_info.get('test_rows', 73)} gambar test internal tetap murni."
         )
 
     with tab_eval:
-        selected_key = wi_info.get("selected_model", "random_forest")
+        selected_key = wi_info.get("selected_model", "logistic_regression")
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Classifier head", DEPOT_MODEL_NAMES.get(selected_key, selected_key))
-        c2.metric("Akurasi Test", pct(test_m.get("accuracy")))
-        c3.metric("Macro F1 Test", pct(test_m.get("macro_f1")))
-        c4.metric("ROC-AUC Test", pct(test_m.get("roc_auc")))
+        c2.metric("Akurasi Test Internal", pct(test_m.get("accuracy")))
+        c3.metric("Macro F1 Test Internal", pct(test_m.get("macro_f1")))
+        c4.metric("ROC-AUC Test Internal", pct(test_m.get("roc_auc")))
+
+        cross_m = wi_info.get("cross_dataset_metrics")
+        sim_audit = wi_info.get("similarity_audit")
+        if cross_m:
+            st.markdown("##### Benchmark Generalisasi Lintas Dataset (`Kaggle ↔ Roboflow`)")
+            rf_kg = cross_m.get("rf_to_kaggle", {})
+            kg_rf = cross_m.get("kaggle_to_rf", {})
+            x1, x2, x3, x4 = st.columns(4)
+            x1.metric(
+                "Mean Cross Macro-F1",
+                pct(cross_m.get("mean_macro_f1")),
+                delta=f"Criterion: {wi_info.get('selection_criterion', 'cross_dataset_mean_macro_f1')}",
+            )
+            x2.metric("Mean Cross ROC-AUC", pct(cross_m.get("mean_roc_auc")))
+            x3.metric(
+                "Roboflow → Kaggle (61)",
+                pct(rf_kg.get("accuracy")),
+                delta=f"F1 {pct(rf_kg.get('macro_f1'))} | AUC {pct(rf_kg.get('roc_auc'))}",
+            )
+            x4.metric(
+                "Kaggle → Roboflow (199)",
+                pct(kg_rf.get("accuracy")),
+                delta=f"F1 {pct(kg_rf.get('macro_f1'))} | AUC {pct(kg_rf.get('roc_auc'))}",
+            )
+
+            cross_cmp = cross_m.get("comparison", {})
+            if cross_cmp:
+                cross_rows = [
+                    {
+                        "Kandidat Model": DEPOT_MODEL_NAMES.get(k, k),
+                        "RF → Kaggle Acc": round(v["rf_to_kaggle"]["accuracy"] * 100, 2),
+                        "RF → Kaggle F1": round(v["rf_to_kaggle"]["macro_f1"] * 100, 2),
+                        "Kaggle → RF Acc": round(v["kaggle_to_rf"]["accuracy"] * 100, 2),
+                        "Kaggle → RF AUC": round(v["kaggle_to_rf"]["roc_auc"] * 100, 2),
+                        "Mean Cross Macro-F1 (%)": round(v["mean_macro_f1"] * 100, 2),
+                        "Mean Cross ROC-AUC (%)": round(v["mean_roc_auc"] * 100, 2),
+                    }
+                    for k, v in cross_cmp.items()
+                ]
+                st.dataframe(
+                    pd.DataFrame(cross_rows).sort_values("Mean Cross Macro-F1 (%)", ascending=False),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+
+        if sim_audit and sim_audit.get("overall"):
+            ov = sim_audit["overall"]
+            rf_s = sim_audit.get("roboflow") or {}
+            kg_s = sim_audit.get("kaggle") or {}
+            st.info(
+                f"**Audit Anti-Overfit (Near-Duplicate Cosine Similarity):** Pada split test internal (`{ov.get('query_rows', 73)}` foto vs `{ov.get('ref_rows', 187)}` train), "
+                f"**{ov.get('gt_095_count', 0)}/{ov.get('query_rows', 73)} foto ({ov.get('gt_095_ratio', 0)*100:.1f}%)** memiliki cosine similarity `> 0.95` "
+                f"(mean max `{ov.get('mean_max_cosine', 0):.4f}`; Roboflow `{rf_s.get('gt_095_count', 0)}/{rf_s.get('query_rows', 59)}`, Kaggle `{kg_s.get('gt_095_count', 0)}/{kg_s.get('query_rows', 14)}`). "
+                "Oleh karena itu, `SVM (RBF)` yang mencetak `100%` di test internal sebenarnya overfit saat diuji lintas domain, sehingga pipeline memilih **`Logistic Regression`** yang paling stabil pada uji lintas kamera."
+            )
 
         render_step_cards(
             [
@@ -1058,7 +1126,7 @@ def render_water_vision_domain(
 
         comp = wi_info.get("comparison", {})
         if comp:
-            st.subheader(f"Perbandingan Classifier Head (pada {wi_info.get('test_rows', 14)} gambar test murni)")
+            st.subheader(f"Perbandingan Classifier Head (pada {wi_info.get('test_rows', 73)} gambar test internal)")
             rows = [
                 {
                     "Model": DEPOT_MODEL_NAMES.get(k, k),
