@@ -38,18 +38,12 @@ MODEL_NAMES = {
 }
 
 DEPOT_MODEL_NAMES = {
-    "ridge": "Ridge Regression",
     "random_forest": "Random Forest",
     "gradient_boosting": "Gradient Boosting",
     "extra_trees": "Extra Trees",
     "logistic_regression": "Logistic Regression",
     "svm_rbf": "SVM (RBF Kernel)",
 }
-
-DELIVERY_WEATHER_OPTIONS = ["Clear", "Windy", "Foggy", "Rainy", "Snowy"]
-DELIVERY_TRAFFIC_OPTIONS = ["Low", "Medium", "High"]
-DELIVERY_TIME_OPTIONS = ["Morning", "Afternoon", "Evening", "Night"]
-DELIVERY_VEHICLE_OPTIONS = ["Scooter", "Bike", "Car"]
 
 WATER_TABULAR_COLS = [
     "ph",

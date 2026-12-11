@@ -1,4 +1,4 @@
-"""Wrapper inferensi artefak Depot ML (Delivery ETA, Water Tabular & Visual MobileNetV3 ONNX)."""
+"""Wrapper inferensi artefak Depot ML (Water Tabular & Visual MobileNetV3 ONNX)."""
 
 from __future__ import annotations
 
@@ -20,16 +20,6 @@ except ImportError:  # pragma: no cover - fallback jika onnxruntime belum terpas
 
 IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
-
-DELIVERY_COLS = [
-    "Distance_km",
-    "Preparation_Time_min",
-    "Courier_Experience_yrs",
-    "Weather",
-    "Traffic_Level",
-    "Time_of_Day",
-    "Vehicle_Type",
-]
 
 
 def _extract_color_features_and_stats(image: Image.Image) -> tuple[np.ndarray, dict[str, float]]:
@@ -98,19 +88,16 @@ class DepotModelsBundle:
 
     def __init__(
         self,
-        delivery_artifact: dict[str, Any],
         water_tabular_artifact: dict[str, Any],
         water_image_artifact: dict[str, Any],
         onnx_session: Any | None,
     ) -> None:
-        self.delivery_artifact = delivery_artifact
         self.water_tabular_artifact = water_tabular_artifact
         self.water_image_artifact = water_image_artifact
         self.onnx_session = onnx_session
 
     @classmethod
     def load(cls) -> "DepotModelsBundle":
-        delivery_art = joblib.load(artifact_path("delivery_eta.joblib"))
         water_tab_art = joblib.load(artifact_path("water_tabular.joblib"))
         water_img_art = joblib.load(artifact_path("water_image.joblib"))
 
@@ -128,47 +115,10 @@ class DepotModelsBundle:
             )
 
         return cls(
-            delivery_artifact=delivery_art,
             water_tabular_artifact=water_tab_art,
             water_image_artifact=water_img_art,
             onnx_session=onnx_session,
         )
-
-    def predict_delivery_eta(
-        self,
-        *,
-        distance_km: float,
-        preparation_time_min: float,
-        courier_experience_yrs: float,
-        weather: str,
-        traffic_level: str,
-        time_of_day: str,
-        vehicle_type: str,
-    ) -> dict[str, Any]:
-        row = pd.DataFrame(
-            [
-                {
-                    "Distance_km": distance_km,
-                    "Preparation_Time_min": preparation_time_min,
-                    "Courier_Experience_yrs": courier_experience_yrs,
-                    "Weather": weather,
-                    "Traffic_Level": traffic_level,
-                    "Time_of_Day": time_of_day,
-                    "Vehicle_Type": vehicle_type,
-                }
-            ],
-            columns=DELIVERY_COLS,
-        )
-        pred = float(self.delivery_artifact["pipeline"].predict(row)[0])
-        mae = float(self.delivery_artifact["metrics"]["mae"])
-        estimated = max(5, round(pred))
-        return {
-            "estimated_minutes": estimated,
-            "min_minutes": max(5, round(pred - mae)),
-            "max_minutes": max(estimated + 2, round(pred + mae)),
-            "selected_model": self.delivery_artifact["selected_model"],
-            "mae_minutes": round(mae, 1),
-        }
 
     def predict_water_tabular(self, values: dict[str, float | None]) -> dict[str, Any]:
         medians = self.water_tabular_artifact["medians"]

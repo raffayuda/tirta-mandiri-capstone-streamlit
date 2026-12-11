@@ -20,11 +20,9 @@ REQUIRED_FILES = (
 
 DEPOT_REQUIRED_FILES = (
     "depot_ml_metrics.json",
-    "delivery_eta.joblib",
     "water_tabular.joblib",
     "water_image.joblib",
     "mobilenet_v3_small.onnx",
-    "Food_Delivery_Times.csv",
     "water_potability.csv",
 )
 
@@ -83,13 +81,6 @@ def missing_artifacts() -> list[str]:
 
 def missing_depot_artifacts() -> list[str]:
     return [name for name in DEPOT_REQUIRED_FILES if not artifact_path(name).exists()]
-
-
-def load_delivery_dataset() -> pd.DataFrame:
-    path = artifact_path("Food_Delivery_Times.csv")
-    if not path.exists():
-        raise ArtifactError(f"Dataset Delivery ETA tidak ditemukan: {path}")
-    return pd.read_csv(path)
 
 
 def load_water_tabular_dataset() -> pd.DataFrame:

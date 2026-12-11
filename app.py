@@ -1,7 +1,7 @@
 """Dashboard Data Science — Ekosistem ML Depot Air Minum Tirta Mandiri.
 
 Menampilkan ringkasan performa, evaluasi model, serta simulasi interaktif untuk
-empat model ML operasional depot secara ringan dan mandiri dari ``artifacts/``.
+tiga model ML operasional depot secara ringan dan mandiri dari ``artifacts/``.
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ from lib.artifacts import (
     artifact_path,
     list_water_images,
     load_dataset,
-    load_delivery_dataset,
     load_json,
     load_water_tabular_dataset,
     missing_artifacts,
@@ -31,17 +30,12 @@ from lib.charts import (
     alternatives_chart,
     class_distribution,
     confusion_matrix_figure,
-    delivery_scatter_chart,
     threshold_curve,
     water_image_probs_chart,
     water_image_stats_chart,
     water_tabular_distribution,
 )
 from lib.constants import (
-    DELIVERY_TIME_OPTIONS,
-    DELIVERY_TRAFFIC_OPTIONS,
-    DELIVERY_VEHICLE_OPTIONS,
-    DELIVERY_WEATHER_OPTIONS,
     DEPOT_MODEL_NAMES,
     LABELS,
     LABEL_ID,
@@ -163,15 +157,6 @@ def get_dataset() -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner=False)
-def _cached_delivery_dataset(version: tuple[tuple[int, int], ...]) -> pd.DataFrame:
-    return load_delivery_dataset()
-
-
-def get_delivery_dataset() -> pd.DataFrame:
-    return _cached_delivery_dataset(_artifact_signature("Food_Delivery_Times.csv"))
-
-
-@st.cache_data(show_spinner=False)
 def _cached_water_tabular_dataset(version: tuple[tuple[int, int], ...]) -> pd.DataFrame:
     return load_water_tabular_dataset()
 
@@ -224,7 +209,6 @@ def _cached_depot_models(version: tuple[tuple[int, int], ...]) -> DepotModelsBun
 def get_depot_models() -> DepotModelsBundle:
     return _cached_depot_models(
         _artifact_signature(
-            "delivery_eta.joblib",
             "water_tabular.joblib",
             "water_image.joblib",
             "mobilenet_v3_small.onnx",
@@ -269,12 +253,11 @@ def render_ecosystem_overview(
     test_f1 = metrics.get("test_metrics", {}).get("macro_f1")
     holdout_acc = metrics.get("holdout_metrics", {}).get("accuracy")
 
-    deliv_info = (depot_metrics or {}).get("delivery_eta", {})
     wt_info = (depot_metrics or {}).get("water_tabular", {})
     wi_info = (depot_metrics or {}).get("water_image", {})
     wi_cross = (wi_info or {}).get("cross_dataset_metrics")
 
-    k1, k2, k3, k4 = st.columns(4)
+    k1, k2, k3 = st.columns(3)
     k1.metric(
         "1 · NLP Intent Bot",
         pct(test_f1),
@@ -282,22 +265,16 @@ def render_ecosystem_overview(
         help="Klasifikasi 6 maksud pesan pelanggan (TF-IDF + Logistic Regression).",
     )
     k2.metric(
-        "2 · Delivery ETA",
-        f"{deliv_info.get('test_metrics', {}).get('mae', 0):.2f} mnt" if deliv_info else "—",
-        delta=f"R² {deliv_info.get('test_metrics', {}).get('r2', 0):.2f}" if deliv_info else None,
-        help="Rata-rata kesalahan estimasi waktu pengantaran (Ridge Regression).",
-    )
-    k3.metric(
-        "3 · Water Tabular",
+        "2 · Water Tabular",
         pct(wt_info.get("test_metrics", {}).get("roc_auc")) if wt_info else "—",
         delta=f"Acc {pct(wt_info.get('test_metrics', {}).get('accuracy'))}" if wt_info else None,
         help="ROC-AUC potabilitas kimia air (Extra Trees).",
     )
-    k4.metric(
-        "4 · Water Vision",
-        pct(wi_cross.get("mean_accuracy")) if wi_cross else (pct(wi_info.get("test_metrics", {}).get("accuracy")) if wi_info else "—"),
-        delta=f"F1 {pct(wi_cross.get('mean_macro_f1'))} | AUC {pct(wi_cross.get('mean_roc_auc'))}" if wi_cross else None,
-        help="Akurasi rata-rata uji beda kamera (Kaggle ↔ Roboflow) dengan MobileNetV3 ONNX + Logistic Regression.",
+    k3.metric(
+        "3 · Water Vision",
+        pct(wi_cross.get("mean_roc_auc")) if wi_cross else (pct(wi_info.get("test_metrics", {}).get("roc_auc")) if wi_info else "—"),
+        delta=f"Acc Lintas {pct(wi_cross.get('mean_accuracy'))} | F1 {pct(wi_cross.get('mean_macro_f1'))}" if wi_cross else None,
+        help="ROC-AUC uji silang beda kamera (Kaggle ↔ Roboflow) dengan MobileNetV3 ONNX + Logistic Regression.",
     )
 
     wi_algo = DEPOT_MODEL_NAMES.get(wi_info.get("selected_model", ""), wi_info.get("selected_model", "—"))
@@ -306,36 +283,29 @@ def render_ecosystem_overview(
             "Model": "1. Intent Pesan Pelanggan",
             "Algoritma Terpilih": MODEL_NAMES.get(metadata.get("selected_model", ""), "—"),
             "Dataset": f"{len(dataset)} pesan (6 kelas)",
-            "Skor Utama": f"Macro-F1 {pct(test_f1)}",
+            "Skor Utama": f"Macro-F1 {pct(test_f1)} | Acc {pct(metrics.get('test_metrics', {}).get('accuracy'))}",
             "Peran di Sistem": "Routing otomatis chatbot WhatsApp & Telegram",
         },
         {
-            "Model": "2. Estimasi Waktu Pengantaran",
-            "Algoritma Terpilih": DEPOT_MODEL_NAMES.get(deliv_info.get("selected_model", ""), "—"),
-            "Dataset": f"{deliv_info.get('rows', 1000)} riwayat antar",
-            "Skor Utama": f"MAE {deliv_info.get('test_metrics', {}).get('mae', 0):.2f} menit",
-            "Peran di Sistem": "Prakiraan lama pengiriman order galon",
-        },
-        {
-            "Model": "3. Potabilitas Kualitas Air",
+            "Model": "2. Potabilitas Kualitas Air",
             "Algoritma Terpilih": DEPOT_MODEL_NAMES.get(wt_info.get("selected_model", ""), "—"),
             "Dataset": f"{wt_info.get('rows', 3276)} sampel uji air",
-            "Skor Utama": f"ROC-AUC {pct(wt_info.get('test_metrics', {}).get('roc_auc'))}",
+            "Skor Utama": f"ROC-AUC {pct(wt_info.get('test_metrics', {}).get('roc_auc'))} | Acc {pct(wt_info.get('test_metrics', {}).get('accuracy'))}",
             "Peran di Sistem": "Evaluasi kelayakan parameter pH, TDS & lab",
         },
         {
-            "Model": "4. Inspeksi Visual Air & Filter",
+            "Model": "3. Inspeksi Visual Air & Filter",
             "Algoritma Terpilih": f"MobileNetV3 ONNX + {wi_algo}",
             "Dataset": f"{wi_info.get('train_rows', 187)} latih / {wi_info.get('test_rows', 73)} uji",
             "Skor Utama": (
-                f"Acc {pct(wi_cross.get('mean_accuracy'))} | F1 {pct(wi_cross.get('mean_macro_f1'))} | AUC {pct(wi_cross.get('mean_roc_auc'))}"
+                f"AUC Lintas {pct(wi_cross.get('mean_roc_auc'))} | Acc Lintas {pct(wi_cross.get('mean_accuracy'))} | F1 {pct(wi_cross.get('mean_macro_f1'))}"
                 if wi_cross
                 else f"Acc {pct(wi_info.get('test_metrics', {}).get('accuracy'))}"
             ),
             "Peran di Sistem": "Deteksi cepat kejernihan foto air & katrid filter",
         },
     ]
-    st.subheader("Ringkasan 4 Model Aktif")
+    st.subheader("Ringkasan 3 Model Aktif")
     st.dataframe(pd.DataFrame(summary_rows), hide_index=True, width="stretch")
 
 
@@ -487,82 +457,6 @@ def render_nlp_intent_domain(
                         config=PLOTLY_CONFIG,
                         key="demo_alternatives",
                     )
-
-
-def render_delivery_eta_domain(
-    *, depot_metrics: dict[str, Any], bundle: DepotModelsBundle
-) -> None:
-    df = get_delivery_dataset()
-    eta_info = depot_metrics.get("delivery_eta", {})
-    test_m = eta_info.get("test_metrics", {})
-    selected_key = eta_info.get("selected_model", "ridge")
-
-    tab_eval, tab_demo = st.tabs(["Evaluasi Model", "Simulasi Prediksi ETA"])
-
-    with tab_eval:
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Model Terpilih", DEPOT_MODEL_NAMES.get(selected_key, selected_key))
-        c2.metric("MAE Test", f"{test_m.get('mae', 0):.2f} mnt")
-        c3.metric("R² Score", f"{test_m.get('r2', 0):.3f}")
-        c4.metric("Total Data", f"{len(df):,}".replace(",", "."))
-
-        left, right = st.columns([1, 1.1], gap="large")
-        with left:
-            st.subheader("Perbandingan Model Regresi")
-            comp = eta_info.get("comparison", {})
-            if comp:
-                rows = [
-                    {
-                        "Model": DEPOT_MODEL_NAMES.get(k, k),
-                        "MAE (menit)": v.get("mae"),
-                        "RMSE (menit)": v.get("rmse"),
-                        "R²": v.get("r2"),
-                        "Status": "Terpilih" if k == selected_key else "Kandidat",
-                    }
-                    for k, v in comp.items()
-                ]
-                st.dataframe(pd.DataFrame(rows).sort_values("MAE (menit)"), hide_index=True, width="stretch")
-        with right:
-            st.subheader("Hubungan Jarak & Waktu Antar")
-            st.plotly_chart(
-                delivery_scatter_chart(df, height=320),
-                width="stretch",
-                config=PLOTLY_CONFIG,
-                key="deliv_scatter",
-            )
-
-        with st.expander("Lihat Contoh Data Pengantaran (20 Baris Pertama)"):
-            st.dataframe(df.head(20), hide_index=True, width="stretch")
-
-    with tab_demo:
-        st.subheader("Simulasi Prakiraan Waktu Pengantaran Galon")
-        col1, col2 = st.columns([1.1, 1], gap="large")
-        with col1:
-            distance_km = st.slider("Jarak ke pelanggan (km)", 0.5, 25.0, 4.5, 0.5)
-            prep_min = st.slider("Waktu persiapan / isi galon (menit)", 3, 30, 10, 1)
-            courier_yrs = st.slider("Pengalaman kurir (tahun)", 0, 15, 3, 1)
-            c_a, c_b = st.columns(2)
-            weather = c_a.selectbox("Cuaca", DELIVERY_WEATHER_OPTIONS)
-            traffic = c_b.selectbox("Lalu lintas", DELIVERY_TRAFFIC_OPTIONS, index=1)
-            time_of_day = c_a.selectbox("Waktu", DELIVERY_TIME_OPTIONS, index=1)
-            vehicle = c_b.selectbox("Kendaraan", DELIVERY_VEHICLE_OPTIONS)
-
-        with col2:
-            res = bundle.predict_delivery_eta(
-                distance_km=distance_km,
-                preparation_time_min=float(prep_min),
-                courier_experience_yrs=float(courier_yrs),
-                weather=weather,
-                traffic_level=traffic,
-                time_of_day=time_of_day,
-                vehicle_type=vehicle,
-            )
-            st.metric("Estimasi Waktu Tiba", f"±{res['estimated_minutes']} menit")
-            st.metric("Rentang Estimasi (± MAE)", f"{res['min_minutes']} – {res['max_minutes']} menit")
-            st.caption(
-                f"Menggunakan **{DEPOT_MODEL_NAMES.get(res['selected_model'], res['selected_model'])}** "
-                f"(MAE test {res['mae_minutes']} menit)."
-            )
 
 
 def render_water_tabular_domain(
@@ -850,8 +744,8 @@ st.markdown(
       <div class="kicker">Data Science · Capstone Asah 2026</div>
       <h1>Dashboard AI & ML — Depot Air Tirta Mandiri</h1>
       <p>
-        Evaluasi performa dan simulasi interaktif 4 model operasional depot:
-        Intent Chatbot (NLP), Estimasi Pengantaran (ETA), Potabilitas Air Tabular, dan Inspeksi Visual Air (MobileNetV3 ONNX).
+        Evaluasi performa dan simulasi interaktif 3 model operasional depot:
+        Intent Chatbot (NLP), Potabilitas Air Tabular, dan Inspeksi Visual Air (MobileNetV3 ONNX + Logistic Regression).
       </p>
     </div>
     """,
@@ -859,20 +753,19 @@ st.markdown(
 )
 
 domain_options = [
-    "Ringkasan 4 Model",
+    "Ringkasan 3 Model",
     "1 · Intent NLP",
-    "2 · Delivery ETA",
-    "3 · Kualitas Air Tabular",
-    "4 · Inspeksi Visual (MobileNetV3)",
+    "2 · Kualitas Air Tabular",
+    "3 · Inspeksi Visual (MobileNetV3)",
 ]
 selected_domain = st.segmented_control(
     "Pilih Modul Model",
     domain_options,
-    default="Ringkasan 4 Model",
+    default="Ringkasan 3 Model",
     label_visibility="collapsed",
-) or "Ringkasan 4 Model"
+) or "Ringkasan 3 Model"
 
-if selected_domain == "Ringkasan 4 Model":
+if selected_domain == "Ringkasan 3 Model":
     render_ecosystem_overview(
         dataset=dataset,
         metadata=metadata,
@@ -889,15 +782,13 @@ elif selected_domain == "1 · Intent NLP":
     )
 elif missing_depot or depot_metrics is None or depot_bundle is None:
     st.warning("Artefak Depot ML belum lengkap di `artifacts/`: " + ", ".join(missing_depot))
-elif selected_domain == "2 · Delivery ETA":
-    render_delivery_eta_domain(depot_metrics=depot_metrics, bundle=depot_bundle)
-elif selected_domain == "3 · Kualitas Air Tabular":
+elif selected_domain == "2 · Kualitas Air Tabular":
     render_water_tabular_domain(depot_metrics=depot_metrics, bundle=depot_bundle)
-elif selected_domain == "4 · Inspeksi Visual (MobileNetV3)":
+elif selected_domain == "3 · Inspeksi Visual (MobileNetV3)":
     render_water_vision_domain(depot_metrics=depot_metrics, bundle=depot_bundle)
 
 st.divider()
 st.caption(
     f"Dashboard Data Science · Capstone Asah 2026 · NLP v{model_version} · "
-    "Ridge · ExtraTrees · MobileNetV3-Small ONNX"
+    "ExtraTrees · MobileNetV3-Small ONNX + Logistic Regression"
 )

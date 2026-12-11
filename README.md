@@ -1,12 +1,11 @@
 # Dashboard Data Science — Klasifikasi Intent Pesan Pelanggan
 
 Project Streamlit mandiri untuk mempresentasikan hasil kerja Data Science
-Capstone Asah 2026 untuk **empat model** ekosistem Depot Air Minum Tirta Mandiri:
+Capstone Asah 2026 untuk **tiga model** ekosistem Depot Air Minum Tirta Mandiri:
 
 1. **Klasifikasi Intent Pesan (NLP):** TF-IDF + Logistic Regression
-2. **Estimasi Waktu Pengantaran (Delivery ETA):** Ridge Regression
-3. **Potabilitas Air Tabular:** Extra Trees Classifier
-4. **Inspeksi Visual Air & Filter:** **MobileNetV3-Small ONNX** (`onnxruntime`) + 20 fitur warna/tepi + **Logistic Regression** (seleksi cross-dataset `Kaggle ↔ Roboflow`)
+2. **Potabilitas Air Tabular:** Extra Trees Classifier
+3. **Inspeksi Visual Air & Filter:** **MobileNetV3-Small ONNX** (`onnxruntime`) + 20 fitur warna/tepi + **Logistic Regression** (seleksi cross-dataset `Kaggle ↔ Roboflow`)
 
 Dashboard ini **tidak memanggil backend Express, database, atau API generatif**.
 Semua data dan model dibaca dari artefak beku di folder `artifacts/`, sehingga
@@ -16,22 +15,20 @@ dapat di-deploy terpisah dari aplikasi utama.
 
 ```text
 streamlit-dashboard/
-├── app.py                     # layout dashboard (ringkasan 4 model + 4 modul terpisah)
+├── app.py                     # layout dashboard (ringkasan 3 model + 3 modul terpisah)
 ├── lib/
 │   ├── artifacts.py           # pembacaan dataset, JSON, gambar, & laporan
 │   ├── charts.py              # figure Plotly
 │   ├── constants.py           # label, warna, nama model
-│   ├── depot_models.py        # wrapper Delivery ETA, Water Tabular & MobileNetV3 ONNX
+│   ├── depot_models.py        # wrapper Water Tabular & MobileNetV3 ONNX
 │   ├── model.py               # wrapper joblib + inferensi NLP
 │   └── preprocessing.py       # normalisasi teks (identik dengan training)
 ├── artifacts/
 │   ├── classifier.joblib
-│   ├── delivery_eta.joblib
 │   ├── water_tabular.joblib
 │   ├── water_image.joblib
 │   ├── mobilenet_v3_small.onnx
 │   ├── dataset.csv
-│   ├── Food_Delivery_Times.csv
 │   ├── water_potability.csv
 │   ├── water-images/
 │   ├── model_metadata.json
@@ -128,19 +125,17 @@ Artefak disalin dari repository model
 | Model / Domain | Artefak di `artifacts/` | Sumber Asli |
 |---|---|---|
 | **1. Intent NLP** | `classifier.joblib`, `model_metadata.json`, `dataset.csv`, `metrics.json`, `model_comparison.json`, `threshold_analysis.json`, `classification_report.txt`, `holdout_report.txt` | Pipeline `TF-IDF word (1–2) + LogisticRegression` (`v0.1.0`) dari repo model (`665` baris mentah -> `655` unik) |
-| **2. Delivery ETA** | `delivery_eta.joblib`, `Food_Delivery_Times.csv` | Regresi `Ridge` (`MAE 6.068 mnt`, $R^2$ `0.8211`) dari Kaggle [`denkuznetz/food-delivery-time-prediction`](https://www.kaggle.com/datasets/denkuznetz/food-delivery-time-prediction) (Apache 2.0, `1.000` baris) |
-| **3. Water Tabular** | `water_tabular.joblib`, `water_potability.csv` | Klasifikasi `ExtraTrees` (`ROC AUC 0.6733`) dari Kaggle [`adityakadiwal/water-potability`](https://www.kaggle.com/datasets/adityakadiwal/water-potability) (`3.276` baris) |
-| **4. Water Vision** | `water_image.joblib`, `mobilenet_v3_small.onnx`, `water-images/` (`187` train + `73` test) | Embedding `MobileNetV3-Small` ONNX (`576-d`) + statistik warna (`20-d`) + `Logistic Regression` (**Cross-Dataset Mean F1 `67,66%`**, **Mean AUC `92,91%`**; Test Int. `98,63%`) dari gabungan Kaggle [`elvinagammed/clean-dirty-water-dataset`](https://www.kaggle.com/datasets/elvinagammed/clean-dirty-water-dataset) + Roboflow [`image-clasifikasi/dataset-air-bersih`](https://universe.roboflow.com/image-clasifikasi/dataset-air-bersih) & [`dataset-air-kotor`](https://universe.roboflow.com/image-clasifikasi/dataset-air-kotor) (`CC BY 4.0`) |
-| **Metrik Depot ML** | `depot_ml_metrics.json` | Laporan perbandingan & metrik 3 model Depot ML (`reports/depot_ml_metrics.json`) |
+| **2. Water Tabular** | `water_tabular.joblib`, `water_potability.csv` | Klasifikasi `ExtraTrees` (`ROC AUC 0.6733`) dari Kaggle [`adityakadiwal/water-potability`](https://www.kaggle.com/datasets/adityakadiwal/water-potability) (`3.276` baris) |
+| **3. Water Vision** | `water_image.joblib`, `mobilenet_v3_small.onnx`, `water-images/` (`187` train + `73` test) | Embedding `MobileNetV3-Small` ONNX (`576-d`) + statistik warna (`20-d`) + `Logistic Regression` (**Mean Cross AUC `92,91%`**, **Toples→Alami `81,97%`**, **Mean Cross F1 `67,66%`**; Test Int. `98,63%`) dari gabungan Kaggle [`elvinagammed/clean-dirty-water-dataset`](https://www.kaggle.com/datasets/elvinagammed/clean-dirty-water-dataset) + Roboflow [`image-clasifikasi/dataset-air-bersih`](https://universe.roboflow.com/image-clasifikasi/dataset-air-bersih) & [`dataset-air-kotor`](https://universe.roboflow.com/image-clasifikasi/dataset-air-kotor) (`CC BY 4.0`) |
+| **Metrik Depot ML** | `depot_ml_metrics.json` | Laporan perbandingan & metrik model Depot ML (`reports/depot_ml_metrics.json`) |
 
 ### Menyegarkan artefak setelah model dilatih ulang
 
 ```bash
 # dari root capstone-dicoding
-cp services/message-classifier/models/{classifier,delivery_eta,water_tabular,water_image}.joblib streamlit-dashboard/artifacts/
+cp services/message-classifier/models/{classifier,water_tabular,water_image}.joblib streamlit-dashboard/artifacts/
 cp services/message-classifier/models/{model_metadata.json,mobilenet_v3_small.onnx} streamlit-dashboard/artifacts/
 cp services/message-classifier/data/raw/dataset.csv streamlit-dashboard/artifacts/
-cp services/message-classifier/data/raw/delivery/Food_Delivery_Times.csv streamlit-dashboard/artifacts/
 cp services/message-classifier/data/raw/water-tabular/water_potability.csv streamlit-dashboard/artifacts/
 cp -r services/message-classifier/data/raw/water-images streamlit-dashboard/artifacts/
 cp services/message-classifier/reports/{metrics.json,depot_ml_metrics.json,model_comparison.json,threshold_analysis.json,classification_report.txt,holdout_report.txt} streamlit-dashboard/artifacts/
@@ -156,7 +151,6 @@ cp services/message-classifier/reports/{metrics.json,depot_ml_metrics.json,model
 
 ```bash
 python -c "from lib.model import IntentModel; from lib.artifacts import artifact_path; m=IntentModel.load(artifact_path('classifier.joblib'), artifact_path('model_metadata.json')); print(m.predict('berapa harga galon'))"
-python -c "from lib.depot_models import predict_eta; print(predict_eta(distance_km=3.5, weather='Clear', traffic_level='Medium', time_of_day='Morning', vehicle_type='Scooter'))"
 ```
 
-Atau buka dashboard live di Streamlit Cloud dan uji langsung lewat tab **1 · Intent NLP**, **2 · Delivery ETA**, **3 · Kualitas Air Tabular**, dan **4 · Inspeksi Visual (MobileNetV3)**.
+Atau buka dashboard live di Streamlit Cloud dan uji langsung lewat tab **1 · Intent NLP**, **2 · Kualitas Air Tabular**, dan **3 · Inspeksi Visual (MobileNetV3)**.

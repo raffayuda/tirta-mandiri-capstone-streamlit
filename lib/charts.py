@@ -353,41 +353,6 @@ def alternatives_chart(
     return style_figure(figure, height=height, xgrid=True, ygrid=False)
 
 
-def delivery_scatter_chart(frame: pd.DataFrame, *, height: int = 350) -> go.Figure:
-    data = frame.dropna(subset=["Distance_km", "Delivery_Time_min"]).copy()
-    data["Weather"] = data["Weather"].fillna("Lainnya")
-    figure = px.scatter(
-        data,
-        x="Distance_km",
-        y="Delivery_Time_min",
-        color="Weather",
-        opacity=0.68,
-        labels={
-            "Distance_km": "Jarak Pengantaran (km)",
-            "Delivery_Time_min": "Waktu Antar (menit)",
-            "Weather": "Cuaca",
-        },
-        color_discrete_sequence=[TEAL, "#0EA5E9", AMBER, "#8B5CF6", "#DC2626", MUTED],
-    )
-    return style_figure(figure, height=height, showlegend=True, xgrid=True, ygrid=True)
-
-
-def delivery_traffic_boxplot(frame: pd.DataFrame, *, height: int = 350) -> go.Figure:
-    data = frame.dropna(subset=["Traffic_Level", "Delivery_Time_min"]).copy()
-    order = [t for t in ("Low", "Medium", "High") if t in set(data["Traffic_Level"])]
-    figure = px.box(
-        data,
-        x="Traffic_Level",
-        y="Delivery_Time_min",
-        color="Traffic_Level",
-        category_orders={"Traffic_Level": order},
-        color_discrete_map={"Low": TEAL, "Medium": AMBER, "High": "#DC2626"},
-        labels={"Traffic_Level": "Tingkat Kemacetan", "Delivery_Time_min": "Menit"},
-    )
-    figure.update_layout(showlegend=False)
-    return style_figure(figure, height=height, ygrid=True)
-
-
 def depot_candidate_bar(
     comparison: dict[str, dict[str, float]],
     model_names: dict[str, str],
