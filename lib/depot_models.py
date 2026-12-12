@@ -22,6 +22,25 @@ IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
+def build_water_tabular_features(frame: pd.DataFrame) -> pd.DataFrame:
+    """Bangun fitur kimia & indikator missingness persis seperti pipeline training."""
+    raw = frame[WATER_TABULAR_COLS].copy()
+    out = raw.copy()
+    for col in ("ph", "Sulfate", "Trihalomethanes"):
+        out[f"{col}_isna"] = raw[col].isna().astype(float)
+    out["na_count"] = raw[["ph", "Sulfate", "Trihalomethanes"]].isna().sum(axis=1).astype(float)
+
+    ph_filled = raw["ph"].fillna(7.0)
+    out["ph_dist_7"] = np.abs(ph_filled - 7.0)
+    out["ph_sq_dev"] = (ph_filled - 7.0) ** 2
+    out["solids_per_cond"] = raw["Solids"] / (raw["Conductivity"].abs() + 1.0)
+    out["log_solids"] = np.log1p(np.maximum(raw["Solids"], 0.0))
+    out["hardness_per_solids"] = raw["Hardness"] / (raw["Solids"].abs() + 1.0)
+    out["chlor_x_thm"] = raw["Chloramines"] * raw["Trihalomethanes"].fillna(66.6)
+    out["sulfate_x_ph"] = raw["Sulfate"].fillna(333.0) * ph_filled
+    return out
+
+
 def _extract_color_features_and_stats(image: Image.Image) -> tuple[np.ndarray, dict[str, float]]:
     rgb_img = ImageOps.exif_transpose(image).convert("RGB")
     w, h = rgb_img.size
@@ -134,7 +153,13 @@ class DepotModelsBundle:
             ],
             columns=WATER_TABULAR_COLS,
         )
-        potable_prob = float(self.water_tabular_artifact["pipeline"].predict_proba(row)[0, 1])
+        features_df = (
+            build_water_tabular_features(row)
+            if len(self.water_tabular_artifact.get("feature_cols", WATER_TABULAR_COLS))
+            > len(WATER_TABULAR_COLS)
+            else row
+        )
+        potable_prob = float(self.water_tabular_artifact["pipeline"].predict_proba(features_df)[0, 1])
 
         reasons: list[str] = []
         severity = 0

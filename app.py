@@ -257,27 +257,33 @@ def render_ecosystem_overview(
     wi_info = (depot_metrics or {}).get("water_image", {})
     wi_cross = (wi_info or {}).get("cross_dataset_metrics")
 
+    wt_algo = DEPOT_MODEL_NAMES.get(wt_info.get("selected_model", ""), "Random Forest")
+    wi_algo = DEPOT_MODEL_NAMES.get(wi_info.get("selected_model", ""), wi_info.get("selected_model", "—"))
+
     k1, k2, k3 = st.columns(3)
     k1.metric(
         "1 · NLP Intent Bot",
         pct(test_f1),
         delta=f"Holdout {pct(holdout_acc)}",
-        help="Klasifikasi 6 maksud pesan pelanggan (TF-IDF + Logistic Regression).",
+        help="Klasifikasi 6 maksud pesan pelanggan (TF-IDF Word+Char + Logistic Regression).",
     )
     k2.metric(
         "2 · Water Tabular",
         pct(wt_info.get("test_metrics", {}).get("roc_auc")) if wt_info else "—",
-        delta=f"Acc {pct(wt_info.get('test_metrics', {}).get('accuracy'))}" if wt_info else None,
-        help="ROC-AUC potabilitas kimia air (Extra Trees).",
+        delta=(
+            f"Macro-F1 {pct(wt_info.get('test_metrics', {}).get('macro_f1'))} | "
+            f"Acc {pct(wt_info.get('test_metrics', {}).get('accuracy'))}"
+        )
+        if wt_info
+        else None,
+        help=f"ROC-AUC potabilitas kimia air ({wt_algo}).",
     )
     k3.metric(
         "3 · Water Vision",
         pct(wi_cross.get("mean_roc_auc")) if wi_cross else (pct(wi_info.get("test_metrics", {}).get("roc_auc")) if wi_info else "—"),
         delta=f"Acc Lintas {pct(wi_cross.get('mean_accuracy'))} | F1 {pct(wi_cross.get('mean_macro_f1'))}" if wi_cross else None,
-        help="ROC-AUC uji silang beda kamera (Kaggle ↔ Roboflow) dengan MobileNetV3 ONNX + Logistic Regression.",
+        help=f"ROC-AUC uji silang beda kamera (Kaggle ↔ Roboflow) dengan MobileNetV3 ONNX + {wi_algo}.",
     )
-
-    wi_algo = DEPOT_MODEL_NAMES.get(wi_info.get("selected_model", ""), wi_info.get("selected_model", "—"))
     summary_rows = [
         {
             "Model": "1. Intent Pesan Pelanggan",
@@ -352,8 +358,9 @@ def render_nlp_intent_domain(
             if not comp_df.empty:
                 st.dataframe(comp_df.sort_values("Macro F1", ascending=False), hide_index=True, width="stretch")
             st.caption(
-                f"Total dataset: {len(dataset)} pesan unik ({len(LABELS)} kelas, split 80:20). "
-                f"Pesan dengan keyakinan < {active_threshold:.2f} diteruskan untuk klarifikasi admin."
+                f"Total dataset sintetis: {len(dataset)} pesan unik ({len(LABELS)} kelas, split 80:20, 0% overlap). "
+                f"Holdout informal (50 pesan) mencapai akurasi {pct(holdout_metrics.get('accuracy'))}; "
+                f"pesan dengan keyakinan < {active_threshold:.2f} diteruskan untuk klarifikasi admin."
             )
         with right:
             confusion = test_metrics.get("confusion_matrix", [])
@@ -594,7 +601,12 @@ def render_water_vision_domain(
             for k, v in comp.items():
                 xc = cross_cmp.get(k, {})
                 rf_kg = xc.get("rf_to_kaggle", {})
-                status_label = "Terpilih" if k == selected_key else ("Overfit" if k == "svm_rbf" and xc else "Kandidat")
+                gap = float(v.get("accuracy", 0)) - float(xc.get("mean_accuracy", 0)) if xc else 0.0
+                status_label = (
+                    "Terpilih"
+                    if k == selected_key
+                    else ("Overfit" if xc and gap >= 0.20 else "Kandidat")
+                )
                 row = {
                     "Kandidat Model": DEPOT_MODEL_NAMES.get(k, k),
                     "Accuracy (Beda Kamera)": f"{xc.get('mean_accuracy', 0):.1%}" if xc else "—",
@@ -612,8 +624,8 @@ def render_water_vision_domain(
             )
 
         st.caption(
-            "Metrik utama (`Accuracy`, `Macro F1`, `ROC-AUC`) diukur lewat **uji silang antar sumber kamera berbeda (`Kaggle ↔ Roboflow`)** "
-            "agar mencerminkan foto baru di lapangan. Kolom *Uji Sejenis (Internal)* tinggi (`98,6%–100,0%`) karena foto ujinya satu sesi dengan data latih."
+            "Metrik utama (`Accuracy`, `Macro F1`, `ROC-AUC`) diukur lewat **uji silang antar sumber kamera berbeda (`Kaggle ↔ Roboflow`, 0% kemiripan > 0,95)** "
+            "agar mencerminkan foto baru di lapangan. Kolom *Uji Sejenis (Internal)* tinggi (~`98,6%`) karena `74%` foto uji internal satu sesi dengan data latih."
         )
 
         st.subheader("Contoh Sampel Data (Bersih vs Kotor)")
@@ -787,8 +799,18 @@ elif selected_domain == "2 · Kualitas Air Tabular":
 elif selected_domain == "3 · Inspeksi Visual (MobileNetV3)":
     render_water_vision_domain(depot_metrics=depot_metrics, bundle=depot_bundle)
 
+wt_footer = (
+    DEPOT_MODEL_NAMES.get(depot_metrics["water_tabular"].get("selected_model", ""), "Random Forest")
+    if depot_metrics and depot_metrics.get("water_tabular")
+    else "Random Forest"
+)
+wi_footer = (
+    DEPOT_MODEL_NAMES.get(depot_metrics["water_image"].get("selected_model", ""), "Logistic Regression")
+    if depot_metrics and depot_metrics.get("water_image")
+    else "Logistic Regression"
+)
 st.divider()
 st.caption(
     f"Dashboard Data Science · Capstone Asah 2026 · NLP v{model_version} · "
-    "ExtraTrees · MobileNetV3-Small ONNX + Logistic Regression"
+    f"{wt_footer} · MobileNetV3-Small ONNX + {wi_footer}"
 )

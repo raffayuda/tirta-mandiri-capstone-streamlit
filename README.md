@@ -3,9 +3,9 @@
 Project Streamlit mandiri untuk mempresentasikan hasil kerja Data Science
 Capstone Asah 2026 untuk **tiga model** ekosistem Depot Air Minum Tirta Mandiri:
 
-1. **Klasifikasi Intent Pesan (NLP):** TF-IDF + Logistic Regression
-2. **Potabilitas Air Tabular:** Extra Trees Classifier
-3. **Inspeksi Visual Air & Filter:** **MobileNetV3-Small ONNX** (`onnxruntime`) + 20 fitur warna/tepi + **Logistic Regression** (seleksi cross-dataset `Kaggle ↔ Roboflow`)
+1. **Klasifikasi Intent Pesan (NLP):** `FeatureUnion` TF-IDF Word (`1–2`) + Char (`3–5`) + Logistic Regression
+2. **Potabilitas Air Tabular:** Random Forest Classifier (seimbang kelas + 20 fitur turunan)
+3. **Inspeksi Visual Air & Filter:** **MobileNetV3-Small ONNX** (`onnxruntime`, `576-d`) + 20 fitur warna/tepi (`RobustScaler` berbobot `0.10`) + **Logistic Regression** (seleksi cross-dataset `Kaggle ↔ Roboflow`)
 
 Dashboard ini **tidak memanggil backend Express, database, atau API generatif**.
 Semua data dan model dibaca dari artefak beku di folder `artifacts/`, sehingga
@@ -124,9 +124,9 @@ Artefak disalin dari repository model
 
 | Model / Domain | Artefak di `artifacts/` | Sumber Asli |
 |---|---|---|
-| **1. Intent NLP** | `classifier.joblib`, `model_metadata.json`, `dataset.csv`, `metrics.json`, `model_comparison.json`, `threshold_analysis.json`, `classification_report.txt`, `holdout_report.txt` | Pipeline `TF-IDF word (1–2) + LogisticRegression` (`v0.1.0`) dari repo model (`665` baris mentah -> `655` unik) |
-| **2. Water Tabular** | `water_tabular.joblib`, `water_potability.csv` | Klasifikasi `ExtraTrees` (`ROC AUC 0.6733`) dari Kaggle [`adityakadiwal/water-potability`](https://www.kaggle.com/datasets/adityakadiwal/water-potability) (`3.276` baris) |
-| **3. Water Vision** | `water_image.joblib`, `mobilenet_v3_small.onnx`, `water-images/` (`187` train + `73` test) | Embedding `MobileNetV3-Small` ONNX (`576-d`) + statistik warna (`20-d`) + `Logistic Regression` (**Mean Cross AUC `92,91%`**, **Toples→Alami `81,97%`**, **Mean Cross F1 `67,66%`**; Test Int. `98,63%`) dari gabungan Kaggle [`elvinagammed/clean-dirty-water-dataset`](https://www.kaggle.com/datasets/elvinagammed/clean-dirty-water-dataset) + Roboflow [`image-clasifikasi/dataset-air-bersih`](https://universe.roboflow.com/image-clasifikasi/dataset-air-bersih) & [`dataset-air-kotor`](https://universe.roboflow.com/image-clasifikasi/dataset-air-kotor) (`CC BY 4.0`) |
+| **1. Intent NLP** | `classifier.joblib`, `model_metadata.json`, `dataset.csv`, `metrics.json`, `model_comparison.json`, `threshold_analysis.json`, `classification_report.txt`, `holdout_report.txt` | Pipeline `FeatureUnion TF-IDF Word (1–2) + Char (3–5) + LogisticRegression` (`tfidf_word_char_logreg`, Macro F1 **`96,91%`**, Holdout **`92,00%`**) dari repo model (`665` baris mentah -> `655` unik) |
+| **2. Water Tabular** | `water_tabular.joblib`, `water_potability.csv` | Klasifikasi `RandomForestClassifier` (`Macro F1 62,81%`, `ROC AUC 68,13%`, `Accuracy 65,70%`) dari Kaggle [`adityakadiwal/water-potability`](https://www.kaggle.com/datasets/adityakadiwal/water-potability) (`3.276` baris) |
+| **3. Water Vision** | `water_image.joblib`, `mobilenet_v3_small.onnx`, `water-images/` (`187` train + `73` test) | Embedding `MobileNetV3-Small` ONNX (`576-d`) + statistik warna (`20-d`) + `Logistic Regression` (**Mean Cross AUC `97,85%`**, **Mean Cross Acc `82,84%`**, **Toples→Alami `91,80%`**, **Mean Cross F1 `81,53%`**; Test Int. `98,63%`) dari gabungan Kaggle [`elvinagammed/clean-dirty-water-dataset`](https://www.kaggle.com/datasets/elvinagammed/clean-dirty-water-dataset) + Roboflow [`image-clasifikasi/dataset-air-bersih`](https://universe.roboflow.com/image-clasifikasi/dataset-air-bersih) & [`dataset-air-kotor`](https://universe.roboflow.com/image-clasifikasi/dataset-air-kotor) (`CC BY 4.0`) |
 | **Metrik Depot ML** | `depot_ml_metrics.json` | Laporan perbandingan & metrik model Depot ML (`reports/depot_ml_metrics.json`) |
 
 ### Menyegarkan artefak setelah model dilatih ulang

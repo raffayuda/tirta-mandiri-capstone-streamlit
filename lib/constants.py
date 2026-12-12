@@ -30,6 +30,7 @@ LABEL_COLORS = {
 }
 
 MODEL_NAMES = {
+    "tfidf_word_char_logreg": "TF-IDF Word (1–2) + Char (3–5) + LogReg",
     "tfidf_word12_logreg": "TF-IDF word (1–2) + Logistic Regression",
     "tfidf_char35_logreg": "TF-IDF char (3–5) + Logistic Regression",
     "tfidf_word12_nb": "TF-IDF word (1–2) + Naive Bayes",
@@ -39,6 +40,7 @@ MODEL_NAMES = {
 
 DEPOT_MODEL_NAMES = {
     "random_forest": "Random Forest",
+    "hist_gradient_boosting": "HistGradientBoosting",
     "gradient_boosting": "Gradient Boosting",
     "extra_trees": "Extra Trees",
     "logistic_regression": "Logistic Regression",
